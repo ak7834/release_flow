@@ -1,0 +1,9 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<suite name="ReleaseFlow E2E Regression Suite" parallel="classes" thread-count="2">
+    <test name="RBAC and Release Lifecycle">
+        <classes>
+            <class name="com.releaseflow.e2e.tests.RoleBasedAccessTest"/>
+            <class name="com.releaseflow.e2e.tests.BugLifecycleE2ETest"/>
+        </classes>
+    </test>
+</suite>

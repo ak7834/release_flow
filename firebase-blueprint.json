@@ -1,0 +1,199 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile with RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "role": { "type": "string", "enum": ["ROLE_ADMIN", "ROLE_MANAGER", "ROLE_USER", "ROLE_DEVELOPER", "ROLE_QA"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Software release project owned by an admin with bounded team membership.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "projectKey": { "type": "string", "minLength": 2, "maxLength": 12, "pattern": "^[A-Z0-9]+$" },
+        "description": { "type": "string", "maxLength": 600 },
+        "repositoryUrl": { "type": "string", "maxLength": 300 },
+        "webhookUrl": { "type": "string", "maxLength": 300 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberIds": { "type": "array", "description": "Bounded list of member UIDs (max 20)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "projectKey", "description", "ownerId", "memberIds", "createdAt", "updatedAt"]
+    },
+    "Sprint": {
+      "title": "Sprint",
+      "description": "Development sprint lifecycle inside a project.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "goal": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["PLANNED", "ACTIVE", "COMPLETED"] },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "endDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "name", "goal", "status", "startDate", "endDate", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Ticket": {
+      "title": "Ticket",
+      "description": "Bug, task, or story tracked on the Kanban board with PR link and priority.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sprintId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketKey": { "type": "string", "minLength": 2, "maxLength": 24, "pattern": "^[A-Z0-9\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "type": { "type": "string", "enum": ["BUG", "TASK", "STORY"] },
+        "priority": { "type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"] },
+        "status": { "type": "string", "enum": ["TODO", "IN_PROGRESS", "READY_FOR_QA", "VERIFIED", "CLOSED"] },
+        "assigneeName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "assigneeRole": { "type": "string", "enum": ["ROLE_ADMIN", "ROLE_MANAGER", "ROLE_USER", "ROLE_DEVELOPER", "ROLE_QA"] },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "prLink": { "type": "string", "maxLength": 300 },
+        "storyPoints": { "type": "integer" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "projectId",
+        "sprintId",
+        "ticketKey",
+        "title",
+        "description",
+        "type",
+        "priority",
+        "status",
+        "assigneeName",
+        "assigneeRole",
+        "reporterName",
+        "prLink",
+        "storyPoints",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TestCase": {
+      "title": "TestCase",
+      "description": "QA test case with pass/fail execution status.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sprintId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketKey": { "type": "string", "maxLength": 24 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "steps": { "type": "string", "maxLength": 1000 },
+        "expectedResult": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["PENDING", "PASSED", "FAILED"] },
+        "executedBy": { "type": "string", "maxLength": 100 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "sprintId", "ticketKey", "title", "steps", "expectedResult", "status", "executedBy", "ownerId", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable automated audit log entry capturing entity mutations.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketKey": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "actorRole": { "type": "string", "enum": ["ROLE_ADMIN", "ROLE_MANAGER", "ROLE_USER", "ROLE_DEVELOPER", "ROLE_QA"] },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "fieldChanged": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "oldValue": { "type": "string", "maxLength": 300 },
+        "newValue": { "type": "string", "maxLength": 300 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "ticketKey", "actorName", "actorRole", "action", "fieldChanged", "oldValue", "newValue", "ownerId", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Real-time in-app and webhook alert record for critical bugs and sign-offs.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketKey": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "severity": { "type": "string", "enum": ["CRITICAL", "WARNING", "INFO"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "recipientRole": { "type": "string", "enum": ["ROLE_ADMIN", "ROLE_MANAGER", "ROLE_USER", "ROLE_DEVELOPER", "ROLE_QA", "ALL"] },
+        "webhookStatus": { "type": "string", "maxLength": 60 },
+        "read": { "type": "boolean" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "ticketKey", "severity", "title", "message", "recipientRole", "webhookStatus", "read", "ownerId", "createdAt"]
+    },
+    "ReleaseSignoff": {
+      "title": "ReleaseSignoff",
+      "description": "Immutable QA release approval or rejection record.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sprintId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "versionTag": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "readinessScore": { "type": "integer" },
+        "decision": { "type": "string", "enum": ["APPROVED", "REJECTED"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "signedBy": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "sprintId", "versionTag", "readinessScore", "decision", "notes", "signedBy", "ownerId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolated to the owner or admin."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Top-level software projects owned by authenticated admins."
+    },
+    "/projects/{projectId}/sprints/{sprintId}": {
+      "schema": { "$ref": "#/entities/Sprint" },
+      "description": "Sprints scoped under a parent project."
+    },
+    "/projects/{projectId}/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/Ticket" },
+      "description": "Kanban tickets scoped under a parent project."
+    },
+    "/projects/{projectId}/testCases/{testCaseId}": {
+      "schema": { "$ref": "#/entities/TestCase" },
+      "description": "QA test cases scoped under a parent project."
+    },
+    "/projects/{projectId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit logs scoped under a parent project."
+    },
+    "/projects/{projectId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "In-app and webhook notifications scoped under a parent project."
+    },
+    "/projects/{projectId}/releaseSignoffs/{signoffId}": {
+      "schema": { "$ref": "#/entities/ReleaseSignoff" },
+      "description": "Immutable QA release sign-off records scoped under a parent project."
+    }
+  }
+}

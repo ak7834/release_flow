@@ -1,0 +1,6 @@
+{
+  "name": "ReleaseFlow — Bug, Sprint & QA Release Tracker",
+  "description": "Enterprise bug tracking, sprint Kanban lifecycle, automated audit logs, QA test management, release readiness analytics, and interactive OpenAPI documentation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,423 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'a87438920@gmail.com'
+      );
+    }
+
+    function isValidRole(role) {
+      return role in ['ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_USER', 'ROLE_DEVELOPER', 'ROLE_QA'];
+    }
+
+    function isProjectMember(projectId) {
+      let projectDoc = get(/databases/$(database)/documents/projects/$(projectId));
+      return projectDoc != null && (
+        projectDoc.data.ownerId == request.auth.uid ||
+        request.auth.uid in projectDoc.data.memberIds
+      );
+    }
+
+    function isProjectOwner(projectId) {
+      let projectDoc = get(/databases/$(database)/documents/projects/$(projectId));
+      return projectDoc != null && projectDoc.data.ownerId == request.auth.uid;
+    }
+
+    // Validation Blueprints (Synchronized with firebase-blueprint.json)
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && isValidRole(data.role)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['name', 'projectKey', 'description', 'ownerId', 'memberIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'projectKey', 'description', 'repositoryUrl', 'webhookUrl', 'ownerId', 'memberIds', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.projectKey is string && data.projectKey.size() >= 2 && data.projectKey.size() <= 12 && data.projectKey.matches('^[A-Z0-9]+$')
+        && data.description is string && data.description.size() <= 600
+        && (!('repositoryUrl' in data) || (data.repositoryUrl is string && data.repositoryUrl.size() <= 300))
+        && (!('webhookUrl' in data) || (data.webhookUrl is string && data.webhookUrl.size() <= 300))
+        && isValidId(data.ownerId)
+        && data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 20
+        && data.memberIds[0] is string
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSprint(data, projectId) {
+      return data.keys().hasAll(['projectId', 'name', 'goal', 'status', 'startDate', 'endDate', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['projectId', 'name', 'goal', 'status', 'startDate', 'endDate', 'ownerId', 'createdAt', 'updatedAt'])
+        && isValidId(data.projectId) && data.projectId == projectId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.goal is string && data.goal.size() <= 400
+        && data.status in ['PLANNED', 'ACTIVE', 'COMPLETED']
+        && data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 32
+        && data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 32
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTicket(data, projectId) {
+      return data.keys().hasAll([
+          'projectId', 'sprintId', 'ticketKey', 'title', 'description',
+          'type', 'priority', 'status', 'assigneeName', 'assigneeRole',
+          'reporterName', 'prLink', 'storyPoints', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'projectId', 'sprintId', 'ticketKey', 'title', 'description',
+          'type', 'priority', 'status', 'assigneeName', 'assigneeRole',
+          'reporterName', 'prLink', 'storyPoints', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.projectId) && data.projectId == projectId
+        && isValidId(data.sprintId)
+        && data.ticketKey is string && data.ticketKey.size() >= 2 && data.ticketKey.size() <= 24 && data.ticketKey.matches('^[A-Z0-9\\-]+$')
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.description is string && data.description.size() <= 2000
+        && data.type in ['BUG', 'TASK', 'STORY']
+        && data.priority in ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']
+        && data.status in ['TODO', 'IN_PROGRESS', 'READY_FOR_QA', 'VERIFIED', 'CLOSED']
+        && data.assigneeName is string && data.assigneeName.size() >= 1 && data.assigneeName.size() <= 100
+        && isValidRole(data.assigneeRole)
+        && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 100
+        && data.prLink is string && data.prLink.size() <= 300
+        && data.storyPoints is int && data.storyPoints >= 0 && data.storyPoints <= 100
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTestCase(data, projectId) {
+      return data.keys().hasAll([
+          'projectId', 'sprintId', 'ticketKey', 'title', 'steps',
+          'expectedResult', 'status', 'executedBy', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'projectId', 'sprintId', 'ticketKey', 'title', 'steps',
+          'expectedResult', 'status', 'executedBy', 'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.projectId) && data.projectId == projectId
+        && isValidId(data.sprintId)
+        && data.ticketKey is string && data.ticketKey.size() <= 24
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.steps is string && data.steps.size() <= 1000
+        && data.expectedResult is string && data.expectedResult.size() <= 500
+        && data.status in ['PENDING', 'PASSED', 'FAILED']
+        && data.executedBy is string && data.executedBy.size() <= 100
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, projectId) {
+      return data.keys().hasAll([
+          'projectId', 'ticketKey', 'actorName', 'actorRole',
+          'action', 'fieldChanged', 'oldValue', 'newValue', 'ownerId', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'projectId', 'ticketKey', 'actorName', 'actorRole',
+          'action', 'fieldChanged', 'oldValue', 'newValue', 'ownerId', 'createdAt'
+        ])
+        && isValidId(data.projectId) && data.projectId == projectId
+        && data.ticketKey is string && data.ticketKey.size() >= 1 && data.ticketKey.size() <= 32
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
+        && isValidRole(data.actorRole)
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.fieldChanged is string && data.fieldChanged.size() >= 1 && data.fieldChanged.size() <= 60
+        && data.oldValue is string && data.oldValue.size() <= 300
+        && data.newValue is string && data.newValue.size() <= 300
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data, projectId) {
+      return data.keys().hasAll([
+          'projectId', 'ticketKey', 'severity', 'title', 'message',
+          'recipientRole', 'webhookStatus', 'read', 'ownerId', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'projectId', 'ticketKey', 'severity', 'title', 'message',
+          'recipientRole', 'webhookStatus', 'read', 'ownerId', 'createdAt'
+        ])
+        && isValidId(data.projectId) && data.projectId == projectId
+        && data.ticketKey is string && data.ticketKey.size() >= 1 && data.ticketKey.size() <= 32
+        && data.severity in ['CRITICAL', 'WARNING', 'INFO']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 500
+        && data.recipientRole in ['ROLE_ADMIN', 'ROLE_MANAGER', 'ROLE_USER', 'ROLE_DEVELOPER', 'ROLE_QA', 'ALL']
+        && data.webhookStatus is string && data.webhookStatus.size() <= 60
+        && data.read is bool
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReleaseSignoff(data, projectId) {
+      return data.keys().hasAll([
+          'projectId', 'sprintId', 'versionTag', 'readinessScore',
+          'decision', 'notes', 'signedBy', 'ownerId', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'projectId', 'sprintId', 'versionTag', 'readinessScore',
+          'decision', 'notes', 'signedBy', 'ownerId', 'createdAt'
+        ])
+        && isValidId(data.projectId) && data.projectId == projectId
+        && isValidId(data.sprintId)
+        && data.versionTag is string && data.versionTag.size() >= 2 && data.versionTag.size() <= 40
+        && data.readinessScore is int && data.readinessScore >= 0 && data.readinessScore <= 100
+        && data.decision in ['APPROVED', 'REJECTED']
+        && data.notes is string && data.notes.size() <= 1000
+        && data.signedBy is string && data.signedBy.size() >= 1 && data.signedBy.size() <= 100
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp;
+    }
+
+    // Admin registry (read-only by owner or admin; never client-writable)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list, write: if false;
+    }
+
+    // Private User Profiles (PII Isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role in ['ROLE_USER', 'ROLE_MANAGER', 'ROLE_DEVELOPER', 'ROLE_QA'] || isAdmin());
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Top-level Projects
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isSignedIn() && (
+        existing().ownerId == request.auth.uid ||
+        request.auth.uid in existing().memberIds ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerId == request.auth.uid ||
+        request.auth.uid in resource.data.memberIds ||
+        isAdmin()
+      );
+      allow create: if isVerified()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().ownerId == request.auth.uid
+        && request.auth.uid in incoming().memberIds
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'repositoryUrl', 'webhookUrl', 'memberIds', 'updatedAt'])) ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'repositoryUrl', 'webhookUrl', 'memberIds', 'updatedAt']))
+        );
+      allow delete: if isVerified()
+        && isValidId(projectId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+
+      // Sprints Subcollection
+      match /sprints/{sprintId} {
+        allow get: if isValidId(projectId) && isValidId(sprintId) && isSignedIn() && (isProjectMember(projectId) || isAdmin());
+        allow list: if isValidId(projectId) && isSignedIn() && (resource.data.ownerId == request.auth.uid || isProjectMember(projectId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(projectId)
+          && isValidId(sprintId)
+          && isValidSprint(incoming(), projectId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isProjectMember(projectId) || isAdmin());
+        allow update: if isVerified()
+          && isValidId(projectId)
+          && isValidId(sprintId)
+          && isValidSprint(incoming(), projectId)
+          && incoming().projectId == existing().projectId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'goal', 'status', 'startDate', 'endDate', 'updatedAt'])) ||
+            (isProjectMember(projectId) && existing().status != 'COMPLETED' && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'goal', 'status', 'startDate', 'endDate', 'updatedAt']))
+          );
+        allow delete: if isVerified()
+          && isValidId(projectId)
+          && isValidId(sprintId)
+          && (isProjectOwner(projectId) || isAdmin());
+      }
+
+      // Tickets Subcollection
+      match /tickets/{ticketId} {
+        allow get: if isValidId(projectId) && isValidId(ticketId) && isSignedIn() && (isProjectMember(projectId) || isAdmin());
+        allow list: if isValidId(projectId) && isSignedIn() && (resource.data.ownerId == request.auth.uid || isProjectMember(projectId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(projectId)
+          && isValidId(ticketId)
+          && isValidTicket(incoming(), projectId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isProjectMember(projectId) || isAdmin());
+        allow update: if isVerified()
+          && isValidId(projectId)
+          && isValidId(ticketId)
+          && isValidTicket(incoming(), projectId)
+          && incoming().projectId == existing().projectId
+          && incoming().ownerId == existing().ownerId
+          && incoming().ticketKey == existing().ticketKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['sprintId', 'title', 'description', 'type', 'priority', 'status', 'assigneeName', 'assigneeRole', 'prLink', 'storyPoints', 'updatedAt'])) ||
+            (isProjectMember(projectId) && existing().status != 'CLOSED' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            (isProjectMember(projectId) && existing().status != 'CLOSED' && incoming().diff(existing()).affectedKeys().hasOnly(['prLink', 'status', 'updatedAt'])) ||
+            (isProjectMember(projectId) && existing().status != 'CLOSED' && incoming().diff(existing()).affectedKeys().hasOnly(['sprintId', 'title', 'description', 'type', 'priority', 'status', 'assigneeName', 'assigneeRole', 'prLink', 'storyPoints', 'updatedAt']))
+          );
+        allow delete: if isVerified()
+          && isValidId(projectId)
+          && isValidId(ticketId)
+          && (isProjectOwner(projectId) || isAdmin());
+      }
+
+      // QA Test Cases Subcollection
+      match /testCases/{testCaseId} {
+        allow get: if isValidId(projectId) && isValidId(testCaseId) && isSignedIn() && (isProjectMember(projectId) || isAdmin());
+        allow list: if isValidId(projectId) && isSignedIn() && (resource.data.ownerId == request.auth.uid || isProjectMember(projectId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(projectId)
+          && isValidId(testCaseId)
+          && isValidTestCase(incoming(), projectId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isProjectMember(projectId) || isAdmin());
+        allow update: if isVerified()
+          && isValidId(projectId)
+          && isValidId(testCaseId)
+          && isValidTestCase(incoming(), projectId)
+          && incoming().projectId == existing().projectId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'steps', 'expectedResult', 'status', 'executedBy', 'ticketKey', 'updatedAt'])) ||
+            (isProjectMember(projectId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'executedBy', 'updatedAt']))
+          );
+        allow delete: if isVerified()
+          && isValidId(projectId)
+          && isValidId(testCaseId)
+          && (isProjectOwner(projectId) || isAdmin());
+      }
+
+      // Immutable Automated Audit Logs
+      match /auditLogs/{logId} {
+        allow get: if isValidId(projectId) && isValidId(logId) && isSignedIn() && (isProjectMember(projectId) || isAdmin());
+        allow list: if isValidId(projectId) && isSignedIn() && (resource.data.ownerId == request.auth.uid || isProjectMember(projectId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(projectId)
+          && isValidId(logId)
+          && isValidAuditLog(incoming(), projectId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && (isProjectMember(projectId) || isAdmin());
+        allow update, delete: if false;
+      }
+
+      // Real-Time In-App & Webhook Notifications
+      match /notifications/{notifId} {
+        allow get: if isValidId(projectId) && isValidId(notifId) && isSignedIn() && (isProjectMember(projectId) || isAdmin());
+        allow list: if isValidId(projectId) && isSignedIn() && (resource.data.ownerId == request.auth.uid || isProjectMember(projectId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(projectId)
+          && isValidId(notifId)
+          && isValidNotification(incoming(), projectId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && (isProjectMember(projectId) || isAdmin());
+        allow update: if isVerified()
+          && isValidId(projectId)
+          && isValidId(notifId)
+          && isValidNotification(incoming(), projectId)
+          && incoming().projectId == existing().projectId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['read'])) ||
+            (isProjectMember(projectId) && incoming().diff(existing()).affectedKeys().hasOnly(['read']))
+          );
+        allow delete: if false;
+      }
+
+      // Immutable QA Release Sign-Off Records
+      match /releaseSignoffs/{signoffId} {
+        allow get: if isValidId(projectId) && isValidId(signoffId) && isSignedIn() && (isProjectMember(projectId) || isAdmin());
+        allow list: if isValidId(projectId) && isSignedIn() && (resource.data.ownerId == request.auth.uid || isProjectMember(projectId) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(projectId)
+          && isValidId(signoffId)
+          && isValidReleaseSignoff(incoming(), projectId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && (isProjectMember(projectId) || isAdmin());
+        allow update, delete: if false;
+      }
+    }
+  }
+}
