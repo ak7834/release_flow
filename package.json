@@ -22,10 +22,10 @@
     "firebase": "^13.5.0",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
-    "react": "...",
-  "react-dom": "...",
-  "react-is": "^19.0.0",
-  "recharts": "...",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-is": "^19.0.0",
+    "recharts": "^2.15.1",
     "vite": "^8.3.0"
   },
   "devDependencies": {
