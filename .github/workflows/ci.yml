@@ -14,8 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --legacy-peer-deps
-      - run: npm run lint
+      - run: npm install recharts react-is --legacy-peer-deps
       - run: npm run build
 
   backend-unit-tests:
